@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../models/booking_status.dart';
+
 class AppRepository {
   AppRepository._();
 
@@ -197,6 +199,56 @@ class AppRepository {
         });
   }
 
+  Future<void> syncCurrentDeviceToken(String token) async {
+    final uid = currentUid;
+    final normalizedToken = token.trim();
+    if (uid.isEmpty || normalizedToken.isEmpty) {
+      return;
+    }
+
+    final tokenPayload = <String, dynamic>{
+      'fcm_token': normalizedToken,
+      'fcm_tokens': FieldValue.arrayUnion([normalizedToken]),
+      'notificationUpdatedAt': FieldValue.serverTimestamp(),
+    };
+
+    final existingUserDocs = await firestore
+        .collection('users')
+        .where('fcm_tokens', arrayContains: normalizedToken)
+        .get();
+    for (final doc in existingUserDocs.docs) {
+      if (doc.id == uid) {
+        continue;
+      }
+      await doc.reference.update({
+        'fcm_tokens': FieldValue.arrayRemove([normalizedToken]),
+      });
+    }
+
+    final existingProviderDocs = await firestore
+        .collection('providers')
+        .where('fcm_tokens', arrayContains: normalizedToken)
+        .get();
+    for (final doc in existingProviderDocs.docs) {
+      if (doc.id == uid) {
+        continue;
+      }
+      await doc.reference.update({
+        'fcm_tokens': FieldValue.arrayRemove([normalizedToken]),
+      });
+    }
+
+    await firestore
+        .collection('users')
+        .doc(uid)
+        .set(tokenPayload, SetOptions(merge: true));
+
+    final providerDoc = await firestore.collection('providers').doc(uid).get();
+    if (providerDoc.exists) {
+      await providerDoc.reference.set(tokenPayload, SetOptions(merge: true));
+    }
+  }
+
   Future<void> saveCustomerProfile({
     required String fullName,
     required String phone,
@@ -207,13 +259,20 @@ class AppRepository {
       return;
     }
 
-    await firestore.collection('users').doc(uid).set({
+    final payload = <String, dynamic>{
       'uid': uid,
       'full_name': fullName.trim(),
       'phone': phone.trim(),
-      if (profileImage case final value?) 'profile_image': value,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    };
+    if (profileImage != null && profileImage.isNotEmpty) {
+      payload['profile_image'] = profileImage;
+    }
+
+    await firestore
+        .collection('users')
+        .doc(uid)
+        .set(payload, SetOptions(merge: true));
 
     await auth.currentUser?.updateDisplayName(fullName.trim());
   }
@@ -254,14 +313,21 @@ class AppRepository {
         .doc(uid)
         .set(payload, SetOptions(merge: true));
 
-    await firestore.collection('users').doc(uid).set({
+    final userPayload = <String, dynamic>{
       'uid': uid,
       'full_name': ownerName.trim(),
       'phone': phone.trim(),
       'role': 'provider',
-      if (ownerImage case final value?) 'profile_image': value,
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    };
+    if (ownerImage != null && ownerImage.isNotEmpty) {
+      userPayload['profile_image'] = ownerImage;
+    }
+
+    await firestore
+        .collection('users')
+        .doc(uid)
+        .set(userPayload, SetOptions(merge: true));
 
     await auth.currentUser?.updateDisplayName(ownerName.trim());
   }
@@ -318,7 +384,7 @@ class AppRepository {
       'scheduled_date_label': _formatDateLabel(selectedDate),
       'scheduled_time': selectedTime,
       'notes': notes.trim(),
-      'status': 'pending',
+      'status': BookingStatus.pending,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -337,21 +403,55 @@ class AppRepository {
     }
 
     final booking = bookingDoc.data()!;
-    await firestore.collection('bookings').doc(bookingId).update({
-      'status': status,
+    final normalizedStatus = status.trim().toLowerCase();
+    final updatePayload = <String, dynamic>{
+      'status': normalizedStatus,
       'updatedAt': FieldValue.serverTimestamp(),
-    });
+    };
 
-    final title = status == 'confirmed'
-        ? 'Booking approved'
-        : status == 'rejected'
-        ? 'Booking declined'
-        : 'Booking updated';
-    final message = status == 'confirmed'
-        ? '${booking['provider_shop_name']} accepted your ${booking['service_name']} booking.'
-        : status == 'rejected'
-        ? '${booking['provider_shop_name']} declined your ${booking['service_name']} booking.'
-        : '${booking['service_name']} booking status changed to $status.';
+    if (normalizedStatus == BookingStatus.confirmed) {
+      updatePayload['confirmedAt'] = FieldValue.serverTimestamp();
+    } else if (normalizedStatus == BookingStatus.rejected) {
+      updatePayload['rejectedAt'] = FieldValue.serverTimestamp();
+    } else if (normalizedStatus == BookingStatus.completed) {
+      updatePayload['completedAt'] = FieldValue.serverTimestamp();
+    }
+
+    await firestore.collection('bookings').doc(bookingId).update(updatePayload);
+
+    await _createBookingNotification(
+      bookingId: bookingId,
+      booking: booking,
+      status: normalizedStatus,
+    );
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    await firestore.collection('notifications').doc(notificationId).update({
+      'is_read': true,
+    });
+  }
+
+  Future<void> _createBookingNotification({
+    required String bookingId,
+    required Map<String, dynamic> booking,
+    required String status,
+  }) async {
+    final serviceName = (booking['service_name'] ?? 'service').toString();
+    final shopName = (booking['provider_shop_name'] ?? 'your garage')
+        .toString();
+    final title = BookingStatus.notificationTitle(status);
+    final message = switch (status) {
+      BookingStatus.confirmed =>
+        'Your $serviceName booking with $shopName has been confirmed.',
+      BookingStatus.rejected =>
+        'Your $serviceName booking with $shopName has been rejected. Please choose another slot or garage.',
+      BookingStatus.completed =>
+        '$shopName marked your $serviceName service as completed. Thank you for choosing Auto Care.',
+      BookingStatus.cancelled =>
+        'Your $serviceName booking with $shopName has been cancelled.',
+      _ => 'Your $serviceName booking with $shopName has been updated.',
+    };
 
     await firestore.collection('notifications').add({
       'user_uid': booking['customer_uid'],
@@ -360,14 +460,10 @@ class AppRepository {
       'title': title,
       'message': message,
       'type': status,
+      'push_title': title,
+      'push_body': message,
       'is_read': false,
       'createdAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  Future<void> markNotificationRead(String notificationId) async {
-    await firestore.collection('notifications').doc(notificationId).update({
-      'is_read': true,
     });
   }
 

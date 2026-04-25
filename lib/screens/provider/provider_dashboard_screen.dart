@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_colors.dart';
+import '../../models/booking_status.dart';
 import '../../services/app_repository.dart';
 import '../../widgets/brand_logo.dart';
 import '../../widgets/profile_avatar.dart';
@@ -83,16 +84,16 @@ class _DashboardBody extends StatelessWidget {
           builder: (context, bookingSnapshot) {
             final bookings = bookingSnapshot.data ?? [];
             final pendingCount = bookings
-                .where((b) => b['status'] == 'pending')
+                .where((b) => b['status'] == BookingStatus.pending)
                 .length;
             final confirmedCount = bookings
-                .where((b) => b['status'] == 'confirmed')
+                .where((b) => b['status'] == BookingStatus.confirmed)
+                .length;
+            final completedCount = bookings
+                .where((b) => b['status'] == BookingStatus.completed)
                 .length;
             final totalEarnings = bookings
-                .where(
-                  (b) =>
-                      b['status'] == 'confirmed' || b['status'] == 'completed',
-                )
+                .where((b) => b['status'] == BookingStatus.completed)
                 .fold<double>(
                   0,
                   (total, booking) => total + _price(booking['service_price']),
@@ -163,13 +164,14 @@ class _DashboardBody extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Track requests, earnings, and service performance for your workshop.',
+                            'Track requests, completion, and revenue for your workshop.',
                             style: TextStyle(color: AppColors.textGray),
                           ),
                           const SizedBox(height: 20),
                           _PrimarySummary(
                             pendingCount: pendingCount,
                             confirmedCount: confirmedCount,
+                            completedCount: completedCount,
                             totalEarnings: totalEarnings,
                           ),
                           const SizedBox(height: 14),
@@ -260,11 +262,13 @@ class _DashboardBody extends StatelessWidget {
 class _PrimarySummary extends StatelessWidget {
   final int pendingCount;
   final int confirmedCount;
+  final int completedCount;
   final double totalEarnings;
 
   const _PrimarySummary({
     required this.pendingCount,
     required this.confirmedCount,
+    required this.completedCount,
     required this.totalEarnings,
   });
 
@@ -302,7 +306,7 @@ class _PrimarySummary extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            '$confirmedCount accepted • \$${totalEarnings.toStringAsFixed(2)} revenue',
+            '$confirmedCount confirmed • $completedCount completed • \$${totalEarnings.toStringAsFixed(2)} revenue',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,
@@ -367,11 +371,11 @@ class _RecentBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = booking['status']?.toString() ?? 'pending';
+    final status = booking['status']?.toString() ?? BookingStatus.pending;
     final color = switch (status) {
-      'confirmed' => AppColors.primary,
-      'completed' => AppColors.success,
-      'rejected' => AppColors.error,
+      BookingStatus.confirmed => AppColors.primary,
+      BookingStatus.completed => AppColors.success,
+      BookingStatus.rejected => AppColors.error,
       _ => AppColors.warning,
     };
 
@@ -415,11 +419,11 @@ class _RecentBookingCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
-              status.toUpperCase(),
+              BookingStatus.label(status).toUpperCase(),
               style: TextStyle(
                 color: color,
                 fontWeight: FontWeight.w800,

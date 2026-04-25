@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_colors.dart';
+import '../../models/booking_status.dart';
 import '../../services/app_repository.dart';
 
 class CustomerBookingsScreen extends StatelessWidget {
@@ -31,7 +32,7 @@ class CustomerBookingsScreen extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20),
                 child: Text(
-                  'Track your service requests and appointments.',
+                  'Track your upcoming, completed, and closed service requests.',
                   style: TextStyle(color: AppColors.textGray),
                 ),
               ),
@@ -74,17 +75,36 @@ class CustomerBookingsScreen extends StatelessWidget {
                     return TabBarView(
                       children: [
                         _BookingList(
-                          bookings: bookings.where(_isUpcoming).toList(),
-                        ),
-                        _BookingList(
+                          emptyMessage:
+                              'Your pending and confirmed services will appear here.',
                           bookings: bookings
                               .where(
-                                (booking) => booking['status'] == 'completed',
+                                (booking) => BookingStatus.isUpcoming(
+                                  booking['status']?.toString() ?? '',
+                                ),
                               )
                               .toList(),
                         ),
                         _BookingList(
-                          bookings: bookings.where(_isClosed).toList(),
+                          emptyMessage: 'Completed services will appear here.',
+                          bookings: bookings
+                              .where(
+                                (booking) =>
+                                    booking['status'] ==
+                                    BookingStatus.completed,
+                              )
+                              .toList(),
+                        ),
+                        _BookingList(
+                          emptyMessage:
+                              'Rejected or cancelled services will appear here.',
+                          bookings: bookings
+                              .where(
+                                (booking) => BookingStatus.isClosed(
+                                  booking['status']?.toString() ?? '',
+                                ),
+                              )
+                              .toList(),
                         ),
                       ],
                     );
@@ -97,30 +117,22 @@ class CustomerBookingsScreen extends StatelessWidget {
       ),
     );
   }
-
-  bool _isUpcoming(Map<String, dynamic> booking) {
-    final status = booking['status']?.toString() ?? '';
-    return status == 'pending' || status == 'confirmed';
-  }
-
-  bool _isClosed(Map<String, dynamic> booking) {
-    final status = booking['status']?.toString() ?? '';
-    return status == 'rejected' || status == 'cancelled';
-  }
 }
 
 class _BookingList extends StatelessWidget {
   final List<Map<String, dynamic>> bookings;
+  final String emptyMessage;
 
-  const _BookingList({required this.bookings});
+  const _BookingList({required this.bookings, required this.emptyMessage});
 
   @override
   Widget build(BuildContext context) {
     if (bookings.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          'No bookings found for this section.',
-          style: TextStyle(color: AppColors.textGray),
+          emptyMessage,
+          style: const TextStyle(color: AppColors.textGray),
+          textAlign: TextAlign.center,
         ),
       );
     }
@@ -143,7 +155,7 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = booking['status']?.toString() ?? 'pending';
+    final status = booking['status']?.toString() ?? BookingStatus.pending;
     final statusColor = _statusColor(status);
     final scheduledAt = booking['scheduledAt'];
     final date = scheduledAt is Timestamp
@@ -155,6 +167,13 @@ class _BookingCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x110F172A),
+            blurRadius: 16,
+            offset: Offset(0, 8),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,11 +219,11 @@ class _BookingCard extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.12),
+                  color: statusColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  status.toUpperCase(),
+                  BookingStatus.label(status).toUpperCase(),
                   style: TextStyle(
                     color: statusColor,
                     fontWeight: FontWeight.w800,
@@ -249,19 +268,53 @@ class _BookingCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              _statusMessage(status),
+              style: TextStyle(
+                color: statusColor,
+                fontWeight: FontWeight.w700,
+                height: 1.4,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
+  String _statusMessage(String status) {
+    switch (status) {
+      case BookingStatus.pending:
+        return 'Your request has been sent to the garage and is waiting for approval.';
+      case BookingStatus.confirmed:
+        return 'Your booking is confirmed. You will also receive an alert notification for this update.';
+      case BookingStatus.completed:
+        return 'This service has been completed successfully.';
+      case BookingStatus.rejected:
+        return 'This request was rejected by the garage. Please try another slot or garage.';
+      case BookingStatus.cancelled:
+        return 'This service request has been cancelled.';
+      default:
+        return 'Your booking has been updated.';
+    }
+  }
+
   Color _statusColor(String status) {
     switch (status) {
-      case 'confirmed':
+      case BookingStatus.confirmed:
         return AppColors.primary;
-      case 'completed':
+      case BookingStatus.completed:
         return AppColors.success;
-      case 'rejected':
-      case 'cancelled':
+      case BookingStatus.rejected:
+      case BookingStatus.cancelled:
         return AppColors.error;
       default:
         return AppColors.warning;

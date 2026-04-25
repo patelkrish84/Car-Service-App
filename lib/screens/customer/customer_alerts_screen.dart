@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/app_colors.dart';
+import '../../models/booking_status.dart';
 import '../../services/app_repository.dart';
 
 class CustomerAlertsScreen extends StatelessWidget {
@@ -29,7 +30,7 @@ class CustomerAlertsScreen extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
               child: Text(
-                'Booking updates from garages appear here.',
+                'Push-ready booking updates from garages appear here.',
                 style: TextStyle(color: AppColors.textGray),
               ),
             ),
@@ -78,8 +79,15 @@ class _AlertCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRead = notification['is_read'] == true;
+    final type = notification['type']?.toString() ?? '';
     final createdAt = notification['createdAt'];
     final date = createdAt is Timestamp ? createdAt.toDate() : DateTime.now();
+    final accentColor = switch (type) {
+      BookingStatus.confirmed => AppColors.primary,
+      BookingStatus.completed => AppColors.success,
+      BookingStatus.rejected => AppColors.error,
+      _ => AppColors.warning,
+    };
 
     return Material(
       color: Colors.white,
@@ -103,14 +111,14 @@ class _AlertCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isRead
                       ? const Color(0xFFF3F6FC)
-                      : AppColors.primaryLight,
+                      : accentColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
                   isRead
                       ? Icons.notifications_none_rounded
                       : Icons.notifications_active_rounded,
-                  color: AppColors.primary,
+                  color: accentColor,
                 ),
               ),
               const SizedBox(width: 14),
@@ -135,8 +143,8 @@ class _AlertCard extends StatelessWidget {
                           Container(
                             width: 10,
                             height: 10,
-                            decoration: const BoxDecoration(
-                              color: AppColors.primary,
+                            decoration: BoxDecoration(
+                              color: accentColor,
                               shape: BoxShape.circle,
                             ),
                           ),
