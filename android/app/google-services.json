@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "810081255599",
+    "project_id": "car-service-30121",
+    "storage_bucket": "car-service-30121.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:810081255599:android:c55f1b7dd45e2b84d2945a",
+        "android_client_info": {
+          "package_name": "com.example.car_service"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBw1j-0TWyX-r_CxGN_hndmzUESjc1cyp0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
