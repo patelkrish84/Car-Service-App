@@ -9,6 +9,7 @@ import '../../widgets/brand_logo.dart';
 import '../../widgets/profile_avatar.dart';
 import 'provider_bookings_screen.dart';
 import 'provider_profile_screen.dart';
+import 'provider_report_screen.dart';
 import 'provider_services_screen.dart';
 
 class ProviderDashboardScreen extends StatefulWidget {
@@ -31,7 +32,7 @@ class _ProviderDashboardScreenState extends State<ProviderDashboardScreen> {
           _DashboardBody(),
           ProviderServicesScreen(),
           ProviderBookingsScreen(),
-          ProviderProfileScreen(),
+          ProviderReportScreen(),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -56,8 +57,8 @@ class _ProviderDashboardScreenState extends State<ProviderDashboardScreen> {
             label: 'BOOKINGS',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'PROFILE',
+            icon: Icon(Icons.bar_chart_rounded),
+            label: 'REPORT',
           ),
         ],
       ),
@@ -144,12 +145,21 @@ class _DashboardBody extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              ProfileAvatar(
-                                imageBase64: provider['owner_image']
-                                    ?.toString(),
-                                fallbackLabel: ownerName,
-                                size: 48,
-                                radius: 16,
+                              GestureDetector(
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ProviderProfileScreen(),
+                                  ),
+                                ),
+                                child: ProfileAvatar(
+                                  imageBase64: provider['owner_image']
+                                      ?.toString(),
+                                  fallbackLabel: ownerName,
+                                  size: 48,
+                                  radius: 16,
+                                ),
                               ),
                             ],
                           ),
@@ -306,7 +316,7 @@ class _PrimarySummary extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            '$confirmedCount confirmed • $completedCount completed • \$${totalEarnings.toStringAsFixed(2)} revenue',
+            '$confirmedCount confirmed - $completedCount completed - \$${totalEarnings.toStringAsFixed(2)} revenue',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w700,

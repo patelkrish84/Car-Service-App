@@ -5,92 +5,164 @@ import '../../constants/app_colors.dart';
 import '../../models/booking_status.dart';
 import '../../services/app_repository.dart';
 
-class ProviderBookingsScreen extends StatelessWidget {
+class ProviderBookingsScreen extends StatefulWidget {
   const ProviderBookingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: BookingStatus.providerTabs.length,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7FB),
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
-                child: Text(
-                  'Booking Requests',
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.textDark,
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  'Manage pending, confirmed, completed, and rejected requests for your shop.',
-                  style: TextStyle(color: AppColors.textGray, height: 1.4),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: TabBar(
-                    isScrollable: true,
-                    indicator: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    labelColor: Colors.white,
-                    unselectedLabelColor: AppColors.textGray,
-                    dividerColor: Colors.transparent,
-                    tabs: BookingStatus.providerTabs
-                        .map((status) => Tab(text: BookingStatus.label(status)))
-                        .toList(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: AppRepository.instance.streamProviderBookings(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
+  State<ProviderBookingsScreen> createState() => _ProviderBookingsScreenState();
+}
 
-                    final bookings = snapshot.data ?? [];
-                    return TabBarView(
-                      children: BookingStatus.providerTabs
-                          .map(
-                            (status) => _ProviderBookingList(
-                              status: status,
-                              bookings: bookings
-                                  .where(
-                                    (booking) =>
-                                        booking['status']?.toString() == status,
-                                  )
-                                  .toList(),
-                            ),
-                          )
-                          .toList(),
-                    );
-                  },
+class _ProviderBookingsScreenState extends State<ProviderBookingsScreen> {
+  String _selectedStatus = BookingStatus.pending;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7FB),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
+              child: Text(
+                'Booking Requests',
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
                 ),
               ),
-            ],
-          ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                'Manage pending, confirmed, completed, and rejected requests for your shop.',
+                style: TextStyle(color: AppColors.textGray, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: StreamBuilder<List<Map<String, dynamic>>>(
+                stream: AppRepository.instance.streamProviderBookings(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  final bookings = snapshot.data ?? [];
+                  final counts = {
+                    for (final status in BookingStatus.providerTabs)
+                      status: bookings
+                          .where((booking) => booking['status'] == status)
+                          .length,
+                  };
+                  final filtered = bookings
+                      .where((booking) => booking['status'] == _selectedStatus)
+                      .toList();
+
+                  return Column(
+                    children: [
+                      SizedBox(
+                        height: 54,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          scrollDirection: Axis.horizontal,
+                          itemBuilder: (context, index) {
+                            final status = BookingStatus.providerTabs[index];
+                            return _StatusFilterChip(
+                              label: BookingStatus.label(status),
+                              count: counts[status] ?? 0,
+                              selected: _selectedStatus == status,
+                              onTap: () =>
+                                  setState(() => _selectedStatus = status),
+                            );
+                          },
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(width: 10),
+                          itemCount: BookingStatus.providerTabs.length,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: _ProviderBookingList(
+                          status: _selectedStatus,
+                          bookings: filtered,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusFilterChip extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _StatusFilterChip({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(
+                    color: Color(0x221A56DB),
+                    blurRadius: 14,
+                    offset: Offset(0, 8),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : AppColors.textGray,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: selected
+                    ? Colors.white.withValues(alpha: 0.18)
+                    : AppColors.inputBgAlt,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  color: selected ? Colors.white : AppColors.textDark,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -116,7 +188,7 @@ class _ProviderBookingList extends StatelessWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       itemCount: bookings.length,
       itemBuilder: (context, index) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -167,7 +239,7 @@ class _ProviderBookingCardState extends State<_ProviderBookingCard> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
             color: Color(0x120F172A),
@@ -207,7 +279,7 @@ class _ProviderBookingCardState extends State<_ProviderBookingCard> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${date.day}/${date.month}/${date.year} • ${booking['scheduled_time'] ?? '--'}',
+                      '${date.day}/${date.month}/${date.year} - ${booking['scheduled_time'] ?? '--'}',
                       style: const TextStyle(color: AppColors.textGray),
                     ),
                   ],
@@ -258,7 +330,7 @@ class _ProviderBookingCardState extends State<_ProviderBookingCard> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Text(
               _statusMessage(status),
@@ -385,7 +457,7 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 50,
+      height: 52,
       child: ElevatedButton(
         onPressed: busy ? null : onPressed,
         style: ElevatedButton.styleFrom(
@@ -393,7 +465,7 @@ class _ActionButton extends StatelessWidget {
           foregroundColor: foregroundColor,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(18),
           ),
         ),
         child: busy
@@ -405,7 +477,13 @@ class _ActionButton extends StatelessWidget {
                   color: foregroundColor,
                 ),
               )
-            : Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
       ),
     );
   }
